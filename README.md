@@ -24,6 +24,7 @@ python -m pip install -e .
 Changes pulled into the checkout are picked up without rebuilding. Repeat the
 install command when dependencies or package metadata change. Alternatively,
 run `python -m kerbrute_python` in place of `kerbrute-python` below.
+Use `kerbrute-python --version` to display the installed version.
 
 ## Usage
 

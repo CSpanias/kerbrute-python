@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from importlib.metadata import version
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,6 +19,17 @@ from test_kerberos import MockKDC, PASSWORD
 
 
 class CLITests(unittest.TestCase):
+    def test_version_flag_and_help(self) -> None:
+        command = [sys.executable, "-m", "kerbrute_python"]
+        result = subprocess.run(command + ["--version"], text=True, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), f"kerbrute-python {version('kerbrute-python')}")
+        result = subprocess.run(command + ["--help"], text=True, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--version", result.stdout)
+        result = subprocess.run(command + ["version"], text=True, capture_output=True, timeout=15)
+        self.assertNotEqual(result.returncode, 0)
+
     def run_cli(self, server: MockKDC, *arguments: str) -> subprocess.CompletedProcess:
         return subprocess.run(
             [

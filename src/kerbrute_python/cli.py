@@ -13,6 +13,7 @@ import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
+from importlib.metadata import version
 from pathlib import Path
 from typing import TextIO
 
@@ -51,6 +52,9 @@ def _arguments() -> argparse.ArgumentParser:
         description="Kerberos account enumeration and authentication testing",
         parents=[common],
     )
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {version('kerbrute-python')}"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     userenum = commands.add_parser("userenum", parents=[common], help="enumerate usernames")
     userenum.add_argument("wordlist", help="username list or - for stdin")
@@ -63,7 +67,6 @@ def _arguments() -> argparse.ArgumentParser:
     bruteuser.add_argument("username")
     brute = commands.add_parser("bruteforce", parents=[common], help="test username:password pairs")
     brute.add_argument("wordlist", help="combination list or - for stdin")
-    commands.add_parser("version", help="display version")
     return parser
 
 
@@ -329,11 +332,6 @@ def main(argv: list[str] | None = None) -> int:
     }.items():
         if not hasattr(args, name):
             setattr(args, name, value)
-    if args.command == "version":
-        from importlib.metadata import version
-
-        print(f"kerbrute-python {version('kerbrute-python')}")
-        return 0
     if not args.domain:
         parser.error("--domain is required")
     if args.threads < 1:
