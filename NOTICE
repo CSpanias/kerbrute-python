@@ -1,0 +1,6 @@
+kerbrute-python
+
+This project includes a Python port of portions of Kerbrute, originally created
+by Ronnie Flathers and maintained in the CSpanias/kerbrute fork by CSpanias.
+The ported material is distributed under the Apache License, Version 2.0.
+Changes include translation to Python and adaptation for this project.
