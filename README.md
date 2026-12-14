@@ -1,8 +1,6 @@
 # kerbrute-python
 
-A Python port of [Kerbrute](https://github.com/ropnop/kerbrute), based on
-[CSpanias/kerbrute](https://github.com/CSpanias/kerbrute). Run it from source
-without building a binary. This port has been tested with a local mock KDC;
+A Python port of [Kerbrute](https://github.com/ropnop/kerbrute). This port has been tested with a local mock KDC;
 real Active Directory testing is still needed. Throughput may differ
 significantly from the Go version.
 
