@@ -4,3 +4,8 @@ This project includes a Python port of portions of Kerbrute, originally created
 by Ronnie Flathers and maintained in the CSpanias/kerbrute fork by CSpanias.
 The ported material is distributed under the Apache License, Version 2.0.
 Changes include translation to Python and adaptation for this project.
+
+The Kerberos implementation uses the Impacket library and was informed by its
+Kerberos examples. Impacket has its own license; see LICENSE-IMPACKET.
+This product includes software developed by SecureAuth Corporation
+(https://www.secureauth.com/) and Fortra (https://www.fortra.com).

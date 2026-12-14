@@ -1,5 +1,6 @@
 """Tests for the MIT-licensed progress display."""
 
+import contextlib
 import io
 import unittest
 
@@ -35,6 +36,24 @@ class ProgressTests(unittest.TestCase):
         with EnumProgress(console, None) as progress:
             progress.update(5, 5, 1, 2.0)
         self.assertIn("5 tested | 1 valid | 2.5 tests/s | ETA unknown", output.getvalue())
+
+    def test_stdout_messages_coexist_with_live_progress(self) -> None:
+        class Terminal(io.StringIO):
+            def isatty(self) -> bool:
+                return True
+
+        terminal = Terminal()
+        console = Console(file=terminal, force_terminal=True, width=160)
+        with contextlib.redirect_stdout(terminal):
+            with EnumProgress(console, 10) as progress:
+                progress.update(1, 1, 1, 1.0)
+                print("VALID USERNAME: alice")
+                progress.update(2, 2, 2, 2.0)
+                print("VALID USERNAME: bob")
+        rendered = terminal.getvalue()
+        self.assertEqual(rendered.count("VALID USERNAME: alice"), 1)
+        self.assertEqual(rendered.count("VALID USERNAME: bob"), 1)
+        self.assertIn("\r", rendered)
 
 
 if __name__ == "__main__":

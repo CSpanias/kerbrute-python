@@ -1,8 +1,9 @@
 """Live progress display, licensed under MIT."""
 
-from rich.console import Console
 from datetime import timedelta
+import sys
 
+from rich.console import Console
 from rich.progress import (
     BarColumn,
     MofNCompleteColumn,
@@ -28,6 +29,8 @@ class EnumProgress:
             console=console,
             transient=True,
             disable=not console.is_terminal,
+            redirect_stdout=console.is_terminal and sys.stdout.isatty(),
+            redirect_stderr=False,
         )
         self._total = total
         self._task = self._progress.add_task(
