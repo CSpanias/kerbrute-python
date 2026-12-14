@@ -199,7 +199,7 @@ class KerberosTests(unittest.TestCase):
                 [Endpoint("primary.example.test", 88), Endpoint("backup.example.test", 89)],
             )
         with patch("kerbrute_python.kerberos.dns.resolver.resolve", side_effect=dns.resolver.NXDOMAIN):
-            with self.assertRaisesRegex(KerberosFailure, "specify --dc"):
+            with self.assertRaisesRegex(KerberosFailure, "specify --domain-controller"):
                 find_controllers("example.test", None)
 
     def test_enumeration_and_authentication_over_udp(self) -> None:
@@ -218,7 +218,7 @@ class KerberosTests(unittest.TestCase):
 
     def test_aes_authentication_and_hash_output(self) -> None:
         with MockKDC(18) as server:
-            client = KerberosClient(REALM, [server.endpoint], 1, False)
+            client = KerberosClient(REALM, [server.endpoint], 10, False)
             self.assertFalse(client.login("alice", "wrong").valid)
             self.assertTrue(client.login("alice", PASSWORD).valid)
             self.assertTrue(client.login("nopa", PASSWORD).valid)
@@ -232,7 +232,7 @@ class KerberosTests(unittest.TestCase):
 
     def test_aes_nondefault_string_to_key_parameters(self) -> None:
         with MockKDC(18, (5000).to_bytes(4, "big")) as server:
-            client = KerberosClient(REALM, [server.endpoint], 1, False)
+            client = KerberosClient(REALM, [server.endpoint], 10, False)
             self.assertTrue(client.login("alice", PASSWORD).valid)
 
     def test_excessive_string_to_key_parameters_are_rejected(self) -> None:

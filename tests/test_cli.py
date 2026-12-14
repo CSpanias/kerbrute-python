@@ -30,11 +30,53 @@ class CLITests(unittest.TestCase):
         result = subprocess.run(command + ["version"], text=True, capture_output=True, timeout=15)
         self.assertNotEqual(result.returncode, 0)
 
+    def test_flag_names_and_placement(self) -> None:
+        parser = cli._arguments()
+        for arguments in (
+            ["-D", "example.test", "-W", "users.txt", "-O", "out.txt", "-T", "2", "-V", "-S", "userenum"],
+            ["userenum", "--domain", "example.test", "--wordlist", "users.txt",
+             "--output", "out.txt", "--threads", "2", "--verbose", "--safe"],
+        ):
+            with self.subTest(arguments=arguments):
+                args = parser.parse_args(arguments)
+                self.assertEqual((args.domain, args.wordlist, args.output, args.threads),
+                                 ("example.test", "users.txt", "out.txt", 2))
+                self.assertTrue(args.verbose)
+                self.assertTrue(args.safe)
+        for arguments in (
+            ["userenum", "-d", "example.test"],
+            ["userenum", "-o", "out.txt"],
+            ["userenum", "-t", "2"],
+            ["userenum", "-v"],
+            ["userenum", "-h"],
+            ["userenum", "--dc", "example.test"],
+            ["passwordspray", "--user-as-pass"],
+            ["userenum", "users.txt"],
+        ):
+            with self.subTest(arguments=arguments), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    parser.parse_args(arguments)
+                self.assertEqual(error.exception.code, 2)
+
+    def test_wordlist_required_and_uppercase_help(self) -> None:
+        command = [sys.executable, "-m", "kerbrute_python"]
+        missing = subprocess.run(
+            command + ["userenum", "-D", "example.test"],
+            text=True, capture_output=True, timeout=15,
+        )
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("--wordlist is required", missing.stderr)
+        for arguments in (["-H"], ["userenum", "-H"]):
+            with self.subTest(arguments=arguments):
+                result = subprocess.run(command + arguments, text=True, capture_output=True, timeout=15)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("-W, --wordlist WORDLIST", result.stdout)
+
     def run_cli(self, server: MockKDC, *arguments: str) -> subprocess.CompletedProcess:
         return subprocess.run(
             [
-                sys.executable, "-m", "kerbrute_python", "-d", "example.test",
-                "--dc", f"127.0.0.1:{server.endpoint.port}", *arguments,
+                sys.executable, "-m", "kerbrute_python", "-D", "example.test",
+                "--domain-controller", f"127.0.0.1:{server.endpoint.port}", *arguments,
             ],
             text=True,
             capture_output=True,
@@ -48,27 +90,33 @@ class CLITests(unittest.TestCase):
             usernames = root / "input.txt"
             usernames.write_text("Alice\nALICE\nmissing\n", encoding="utf-8")
             output = root / "users.txt"
-            result = self.run_cli(server, "userenum", "-o", str(output), str(usernames))
+            result = self.run_cli(server, "userenum", "-O", str(output), "-W", str(usernames))
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(output.read_text(), "alice\n")
             self.assertIn("Tested 2 usernames (1 valid)", result.stdout)
             self.assertNotIn("Progress:", result.stderr)
 
+            result = self.run_cli(server, "-W", str(usernames), "userenum")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Tested 2 usernames (1 valid)", result.stdout)
+
             log = root / "spray.log"
-            result = self.run_cli(server, "passwordspray", "-o", str(log), str(usernames), PASSWORD)
+            result = self.run_cli(
+                server, "passwordspray", "-O", str(log), "--wordlist", str(usernames), PASSWORD
+            )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("VALID LOGIN", result.stdout)
             self.assertIn("VALID LOGIN", log.read_text())
 
             passwords = root / "passwords.txt"
             passwords.write_text(f"wrong\n{PASSWORD}\nwrong-again\n", encoding="utf-8")
-            result = self.run_cli(server, "bruteuser", "-t", "1", str(passwords), "alice")
+            result = self.run_cli(server, "bruteuser", "-T", "1", "-W", str(passwords), "alice")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Tested 2 logins (1 successes)", result.stdout)
 
             combos = root / "combos.txt"
             combos.write_text(f"alice:wrong\nalice:{PASSWORD}\n", encoding="utf-8")
-            result = self.run_cli(server, "bruteforce", str(combos))
+            result = self.run_cli(server, "bruteforce", "-W", str(combos))
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Tested 2 logins (1 successes)", result.stdout)
 
@@ -92,7 +140,7 @@ class CLITests(unittest.TestCase):
             output = root / "users.txt"
             output.write_text("old\n", encoding="utf-8")
             result = self.run_cli(
-                server, "userenum", "--safe", "-t", "1", "-o", str(output), str(usernames)
+                server, "userenum", "-S", "-T", "1", "-O", str(output), "-W", str(usernames)
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("KDC_ERR_CLIENT_REVOKED", result.stderr)
@@ -104,9 +152,9 @@ class CLITests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, MockKDC() as server:
             path = Path(directory) / "input.txt"
             path.write_text("alice\n", encoding="utf-8")
-            for option in ("-o", "--hash-file"):
+            for option in ("-O", "--hash-file"):
                 with self.subTest(option=option):
-                    result = self.run_cli(server, "userenum", option, str(path), str(path))
+                    result = self.run_cli(server, "userenum", option, str(path), "-W", str(path))
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn("conflicts", result.stderr)
                     self.assertEqual(path.read_text(), "alice\n")
@@ -119,8 +167,8 @@ class CLITests(unittest.TestCase):
             path.write_text("nopa\nmissing\n", encoding="utf-8")
             hashes = root / "hashes.txt"
             result = self.run_cli(
-                server, "userenum", "-t", "4", "--delay", "100", "--hash-file",
-                str(hashes), str(path),
+                server, "userenum", "-T", "4", "--delay", "100", "--hash-file",
+                str(hashes), "-W", str(path),
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("using one worker", result.stdout)
@@ -133,10 +181,12 @@ class CLITests(unittest.TestCase):
             usernames = root / "input.txt"
             usernames.write_text("alice\n", encoding="utf-8")
             server.password = "alice"
-            result = self.run_cli(server, "passwordspray", "--user-as-pass", str(usernames))
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("alice@example.test:alice", result.stdout)
-            result = self.run_cli(server, "bruteuser", str(usernames), "locked")
+            for flag in ("-U", "--user-as-password"):
+                with self.subTest(flag=flag):
+                    result = self.run_cli(server, "passwordspray", flag, "-W", str(usernames))
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("alice@example.test:alice", result.stdout)
+            result = self.run_cli(server, "bruteuser", "-W", str(usernames), "locked")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("KDC_ERR_CLIENT_REVOKED", result.stderr)
 
@@ -145,8 +195,9 @@ class CLITests(unittest.TestCase):
             output = Path(directory) / "users.txt"
             result = subprocess.run(
                 [
-                    sys.executable, "-m", "kerbrute_python", "userenum", "-d", "example.test",
-                    "--dc", f"127.0.0.1:{server.endpoint.port}", "-o", str(output), "-",
+                    sys.executable, "-m", "kerbrute_python", "userenum", "-D", "example.test",
+                    "--domain-controller", f"127.0.0.1:{server.endpoint.port}",
+                    "-O", str(output), "-W", "-",
                 ],
                 input="alice\nALICE\nmissing\n", text=True, capture_output=True, timeout=15,
             )
@@ -165,8 +216,9 @@ class CLITests(unittest.TestCase):
             )
             process = subprocess.Popen(
                 [
-                    sys.executable, "-c", script, "userenum", "-d", "example.test",
-                    "--dc", f"127.0.0.1:{server.endpoint.port}", "-o", str(output), "-",
+                    sys.executable, "-c", script, "userenum", "-D", "example.test",
+                    "--domain-controller", f"127.0.0.1:{server.endpoint.port}",
+                    "-O", str(output), "-W", "-",
                 ],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                 env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
@@ -203,8 +255,9 @@ class CLITests(unittest.TestCase):
             with patch.object(cli, "write_usernames", side_effect=failing_write):
                 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                     result = cli.main([
-                        "userenum", "-d", "example.test", "--dc",
-                        f"127.0.0.1:{server.endpoint.port}", "-o", str(output_path), str(input_path),
+                        "userenum", "-D", "example.test", "--domain-controller",
+                        f"127.0.0.1:{server.endpoint.port}",
+                        "-O", str(output_path), "-W", str(input_path),
                     ])
             self.assertNotEqual(result, 0)
             self.assertEqual(output_path.read_text(), "previous\n")

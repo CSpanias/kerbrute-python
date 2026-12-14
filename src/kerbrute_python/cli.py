@@ -37,12 +37,17 @@ class InputEnd:
 
 def _arguments() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False, argument_default=argparse.SUPPRESS)
-    common.add_argument("-d", "--domain", help="full domain name")
-    common.add_argument("--dc", help="domain controller, optionally host:port")
-    common.add_argument("-o", "--output", help="user list for userenum; log file otherwise")
-    common.add_argument("-v", "--verbose", action="store_true", help="show failed attempts")
-    common.add_argument("--safe", action="store_true", help="stop on account lockout")
-    common.add_argument("-t", "--threads", type=int, help="concurrent workers")
+    common.add_argument("-H", "--help", action="help", help="show this help message and exit")
+    common.add_argument("-D", "--domain", help="full domain name")
+    common.add_argument(
+        "--domain-controller", dest="dc", metavar="HOST[:PORT]",
+        help="domain controller, optionally host:port",
+    )
+    common.add_argument("-W", "--wordlist", help="required input list; use - for stdin")
+    common.add_argument("-O", "--output", help="user list for userenum; log file otherwise")
+    common.add_argument("-V", "--verbose", action="store_true", help="show failed attempts")
+    common.add_argument("-S", "--safe", action="store_true", help="stop on account lockout")
+    common.add_argument("-T", "--threads", type=int, help="concurrent workers")
     common.add_argument("--delay", type=int, help="milliseconds between attempts; uses one worker")
     common.add_argument("--timeout", type=float, help="KDC network timeout in seconds")
     common.add_argument("--downgrade", action="store_true", help="request RC4 encryption")
@@ -51,22 +56,32 @@ def _arguments() -> argparse.ArgumentParser:
         prog="kerbrute-python",
         description="Kerberos account enumeration and authentication testing",
         parents=[common],
+        add_help=False,
+        allow_abbrev=False,
     )
     parser.add_argument(
         "--version", action="version", version=f"%(prog)s {version('kerbrute-python')}"
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    userenum = commands.add_parser("userenum", parents=[common], help="enumerate usernames")
-    userenum.add_argument("wordlist", help="username list or - for stdin")
-    spray = commands.add_parser("passwordspray", parents=[common], help="test one password")
-    spray.add_argument("--user-as-pass", action="store_true")
-    spray.add_argument("wordlist", help="username list or - for stdin")
+    commands.add_parser(
+        "userenum", parents=[common], add_help=False, allow_abbrev=False,
+        help="enumerate usernames",
+    )
+    spray = commands.add_parser(
+        "passwordspray", parents=[common], add_help=False, allow_abbrev=False,
+        help="test one password",
+    )
+    spray.add_argument("-U", "--user-as-password", dest="user_as_pass", action="store_true")
     spray.add_argument("password", nargs="?")
-    bruteuser = commands.add_parser("bruteuser", parents=[common], help="test one user's passwords")
-    bruteuser.add_argument("wordlist", help="password list or - for stdin")
+    bruteuser = commands.add_parser(
+        "bruteuser", parents=[common], add_help=False, allow_abbrev=False,
+        help="test one user's passwords",
+    )
     bruteuser.add_argument("username")
-    brute = commands.add_parser("bruteforce", parents=[common], help="test username:password pairs")
-    brute.add_argument("wordlist", help="combination list or - for stdin")
+    commands.add_parser(
+        "bruteforce", parents=[common], add_help=False, allow_abbrev=False,
+        help="test username:password pairs",
+    )
     return parser
 
 
@@ -334,6 +349,8 @@ def main(argv: list[str] | None = None) -> int:
             setattr(args, name, value)
     if not args.domain:
         parser.error("--domain is required")
+    if not getattr(args, "wordlist", None):
+        parser.error("--wordlist is required")
     if args.threads < 1:
         parser.error("--threads must be at least one")
     if not 0 <= args.delay <= int(threading.TIMEOUT_MAX * 1000):
@@ -342,9 +359,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--timeout must be a positive finite number")
     if args.command == "passwordspray":
         if not args.user_as_pass and args.password is None:
-            parser.error("passwordspray requires a password or --user-as-pass")
+            parser.error("passwordspray requires a password or --user-as-password")
         if args.user_as_pass and args.password is not None:
-            parser.error("do not specify a password with --user-as-pass")
+            parser.error("do not specify a password with --user-as-password")
     if args.command == "bruteuser":
         try:
             if not format_username(args.username):

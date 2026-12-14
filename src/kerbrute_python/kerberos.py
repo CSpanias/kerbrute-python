@@ -70,7 +70,7 @@ def find_controllers(domain: str, controller: str | None) -> list[Endpoint]:
         records = dns.resolver.resolve(f"_kerberos._udp.{domain}", "SRV")
     except dns.exception.DNSException as error:
         raise KerberosFailure(
-            f"could not discover a KDC for {domain}; specify --dc: {error}"
+            f"could not discover a KDC for {domain}; specify --domain-controller: {error}"
         ) from error
     endpoints = [
         Endpoint(str(record.target).rstrip("."), record.port)
@@ -78,7 +78,7 @@ def find_controllers(domain: str, controller: str | None) -> list[Endpoint]:
         if str(record.target) != "."
     ]
     if not endpoints:
-        raise KerberosFailure(f"no KDC found for {domain}; specify --dc")
+        raise KerberosFailure(f"no KDC found for {domain}; specify --domain-controller")
     return endpoints
 
 
